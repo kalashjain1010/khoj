@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { answerFrom } from './ai.ts'
 import { checkPassword, createSession, hashPassword, userFromToken } from './auth.ts'
 import { migrate, openPool } from './db.ts'
+import { ensureDemo } from './demo.ts'
 import { searchDocs } from './search.ts'
 
 const PORT = Number(process.env.PORT || 8791)
@@ -14,6 +15,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const DIST = join(ROOT, 'dist')
 const pool = openPool()
 await migrate(pool)
+await ensureDemo(pool)
 
 class HttpError extends Error {
   status: number
@@ -58,7 +60,8 @@ function cookieToken(req: import('node:http').IncomingMessage) {
 }
 
 function sessionCookie(token: string) {
-  return `khoj_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=2592000`
+  const secure = process.env.VERCEL ? '; Secure' : ''
+  return `khoj_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=2592000${secure}`
 }
 
 async function requireUser(req: import('node:http').IncomingMessage) {
@@ -245,6 +248,10 @@ function serveStatic(pathname: string, res: import('node:http').ServerResponse) 
   res.end(readFileSync(file))
 }
 
-server.listen(PORT, () => {
-  console.log(`Khoj API on http://localhost:${PORT}`)
-})
+export default server
+
+if (!process.env.VERCEL) {
+  server.listen(PORT, () => {
+    console.log(`Khoj API on http://localhost:${PORT}`)
+  })
+}
